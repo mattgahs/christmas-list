@@ -38,10 +38,21 @@
     padding: 14px 16px; margin-bottom: 10px;
     display: flex; gap: 12px; align-items: flex-start; justify-content: space-between;
   }
-  .thumb {
-    flex: none; width: 64px; height: 64px; object-fit: contain; border-radius: 6px;
+  .thumbbox {
+    flex: none; width: 64px; height: 64px; border-radius: 6px; overflow: hidden;
     background: #fff; border: 1px solid var(--line);
   }
+  .thumbbox img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .views { display: flex; gap: 6px; margin: 0 0 8px; }
+  .views button { padding: 4px 12px; font-size: 0.9rem; background: transparent; color: var(--accent); }
+  .views button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  main.wide { max-width: 1040px; }
+  ul.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(224px, 1fr)); gap: 12px; }
+  .tiles li.item { flex-direction: column; align-items: stretch; margin-bottom: 0; }
+  .tiles .thumbbox { width: 192px; height: 192px; align-self: center; }
+  .tiles .body { flex: 1 1 auto; }
+  .tiles .side { text-align: left; }
+  .tiles .side button { width: 100%; }
   .body { min-width: 0; flex: 1; }
   .name { font-weight: 600; }
   .name a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
@@ -70,13 +81,17 @@
 <main>
   <h1>Matt's Christmas List</h1>
   <p class="sub">Ideas only. No pressure, and thank you.</p>
+  <div class="views" role="group" aria-label="Layout">
+    <button type="button" id="view-list">List</button>
+    <button type="button" id="view-tiles">Tiles</button>
+  </div>
   <div id="banner" class="banner" hidden></div>
   <div id="list"><p class="message">Loading the list…</p></div>
 </main>
 
 <script>
 // The web app URL from Apps Script (Deploy > Manage deployments). Ends in /exec.
-const API_URL = 'https://script.google.com/macros/s/AKfycbzU7i6n6c11sKHB2adZT1TnF-mLJtMqmBWvy3nk1DtiSyQuN1DyFjCAU_kTkC1mXdMRdg/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyy1jB2ZEdfvKIr97Y6HFxcr_Wsn2BRgdWlmiDJhxp8y4Z6FW4rBbKACUgokhla40WGWg/exec';
 
 const PRIORITY_ORDER = { High: 0, Medium: 1, Low: 2 };
 const ERRORS = {
@@ -90,6 +105,11 @@ const giverKey = new URLSearchParams(location.search).get('k') || '';
 const listEl = document.getElementById('list');
 const bannerEl = document.getElementById('banner');
 let state = { giver: false, items: [] };
+let loaded = false;
+
+// Layout choice is remembered per browser; storage can throw, so every access is guarded.
+let view = 'list';
+try { if (localStorage.getItem('wishlist-view') === 'tiles') view = 'tiles'; } catch (err) {}
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -115,13 +135,18 @@ function renderItem(item) {
   const li = el('li', 'item' + (item.claimed ? ' claimed' : ''));
   const body = el('div', 'body');
 
+  // Tiles always get a box so the grid stays even; the list only shows one when there is an image.
   const imageUrl = safeLink(item.image);
-  if (imageUrl) {
-    const img = el('img', 'thumb');
-    img.src = imageUrl; img.alt = ''; img.loading = 'lazy';
-    img.referrerPolicy = 'no-referrer';
-    img.addEventListener('error', () => img.remove());
-    li.append(img);
+  if (imageUrl || view === 'tiles') {
+    const box = el('div', 'thumbbox');
+    if (imageUrl) {
+      const img = el('img');
+      img.src = imageUrl; img.alt = ''; img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', () => img.remove());
+      box.append(img);
+    }
+    li.append(box);
   }
 
   const name = el('div', 'name');
@@ -153,7 +178,21 @@ function renderItem(item) {
   return li;
 }
 
+function updateView() {
+  document.querySelector('main').classList.toggle('wide', view === 'tiles');
+  document.getElementById('view-list').setAttribute('aria-pressed', String(view === 'list'));
+  document.getElementById('view-tiles').setAttribute('aria-pressed', String(view === 'tiles'));
+}
+function setView(next) {
+  view = next;
+  try { localStorage.setItem('wishlist-view', view); } catch (err) {}
+  if (loaded) render(); else updateView();
+}
+document.getElementById('view-list').addEventListener('click', () => setView('list'));
+document.getElementById('view-tiles').addEventListener('click', () => setView('tiles'));
+
 function render() {
+  updateView();
   bannerEl.hidden = !state.giver;
   if (state.giver) {
     bannerEl.textContent = 'You\'re on the giver view. Tap "I\'ll get this" so nobody doubles up. '
@@ -170,7 +209,7 @@ function render() {
   for (const [category, items] of groups) {
     items.sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 3) - (PRIORITY_ORDER[b.priority] ?? 3));
     frag.append(el('h2', null, category));
-    const ul = el('ul');
+    const ul = el('ul', view === 'tiles' ? 'tiles' : null);
     items.forEach(item => ul.append(renderItem(item)));
     frag.append(ul);
   }
@@ -186,6 +225,7 @@ async function load() {
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || 'bad response');
     state = { giver: Boolean(data.giver), items: data.items || [] };
+    loaded = true;
     render();
   } catch (err) {
     showMessage('Couldn\'t load the list. Refresh to try again.', true);
@@ -214,6 +254,7 @@ async function setClaim(item, claim, button) {
   }
 }
 
+updateView();
 load();
 </script>
 </body>
