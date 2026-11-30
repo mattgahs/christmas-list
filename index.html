@@ -38,7 +38,11 @@
     padding: 14px 16px; margin-bottom: 10px;
     display: flex; gap: 12px; align-items: flex-start; justify-content: space-between;
   }
-  .body { min-width: 0; }
+  .thumb {
+    flex: none; width: 64px; height: 64px; object-fit: contain; border-radius: 6px;
+    background: #fff; border: 1px solid var(--line);
+  }
+  .body { min-width: 0; flex: 1; }
   .name { font-weight: 600; }
   .name a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
   .meta { color: var(--muted); font-size: 0.9rem; }
@@ -67,12 +71,12 @@
   <h1>Matt's Christmas List</h1>
   <p class="sub">Ideas only. No pressure, and thank you.</p>
   <div id="banner" class="banner" hidden></div>
-  <div id="list"><p class="message">Loading the list�</p></div>
+  <div id="list"><p class="message">Loading the list…</p></div>
 </main>
 
 <script>
 // The web app URL from Apps Script (Deploy > Manage deployments). Ends in /exec.
-const API_URL = 'https://script.google.com/macros/s/AKfycbzU7i6n6c11sKHB2adZT1TnF-mLJtMqmBWvy3nk1DtiSyQuN1DyFjCAU_kTkC1mXdMRdg/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyy1jB2ZEdfvKIr97Y6HFxcr_Wsn2BRgdWlmiDJhxp8y4Z6FW4rBbKACUgokhla40WGWg/exec';
 
 const PRIORITY_ORDER = { High: 0, Medium: 1, Low: 2 };
 const ERRORS = {
@@ -110,6 +114,15 @@ function safeLink(url) {
 function renderItem(item) {
   const li = el('li', 'item' + (item.claimed ? ' claimed' : ''));
   const body = el('div', 'body');
+
+  const imageUrl = safeLink(item.image);
+  if (imageUrl) {
+    const img = el('img', 'thumb');
+    img.src = imageUrl; img.alt = ''; img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.addEventListener('error', () => img.remove());
+    li.append(img);
+  }
 
   const name = el('div', 'name');
   const href = safeLink(item.link);
@@ -183,7 +196,7 @@ async function setClaim(item, claim, button) {
   button.disabled = true;
   try {
     // A plain string body is sent as text/plain, which avoids a CORS preflight
-    // that Apps Script web apps can\'t answer.
+    // that Apps Script web apps can't answer.
     const res = await fetch(API_URL, {
       method: 'POST',
       body: JSON.stringify({ action: claim ? 'claim' : 'unclaim', id: item.id, k: giverKey })
